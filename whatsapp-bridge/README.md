@@ -22,6 +22,8 @@ To request a content draft, Chris adds `benny:draft-content` to a Benny issue th
 
 For a delivery bug, Benny must provide a scenario that demonstrates the reported fault on the original build and passes on the proposed build. The workflow runs the scenario against fresh local labs with the fake provider before publishing a draft. Cases requiring evidence from production remain blocked until a person can provide a reproducible case.
 
+Every Benny run keeps a trace of what the agent did: its thinking, each tool call with its input and output, its replies, and tokens and cost per step. The repository is public, so the trace never goes to the log or to an artifact. The agent's job encrypts it to `.github/benny/trace-key.pem` and hands it on as a job output. The `trace` job, which runs no agent, decrypts it with the `BENNY_TRACES_DECRYPT_KEY` secret and pushes a readable page to the private `chrislazar25/gospel-bot-benny-traces` repository with the `BENNY_TRACES_DEPLOY_KEY` deploy key, under `issues/<issue>/run-<run>-<attempt>-<stage>.md`. Benny's comments and draft PRs name the harness, model and reasoning level the runner script recorded, and link the trace. Share the traces repository to let someone else read them.
+
 Phone-like numbers are removed from issue titles, bodies and comments, including numbers written with non-breaking spaces, Unicode dashes or fullwidth digits, and numbers with invisible format characters such as direction marks, isolates, a byte order mark or a soft hyphen between the digits. The sender's WhatsApp ID stays in `$BRIDGE_HOME/reports.json` and never goes to GitHub.
 
 ## Environment variables

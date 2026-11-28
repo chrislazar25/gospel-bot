@@ -14,6 +14,10 @@ on:
 
 permissions: {}
 
+env:
+  # Private, so only Chris and the people he adds can read what the agent did.
+  TRACES_REPO: chrislazar25/gospel-bot-benny-traces
+
 jobs:
   start:
     # The repository is public. Only the owner can submit reports, rerun triage, or request a draft.
@@ -67,6 +71,8 @@ jobs:
       ISSUE: ${{ github.event.issue.number }}
     outputs:
       verdict: ${{ steps.verdict.outputs.verdict }}
+      trace: ${{ steps.trace.outputs.trace }}
+      run_info: ${{ steps.trace.outputs.run_info }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -79,10 +85,19 @@ jobs:
       - name: Install OpenCode
         run: bash .github/benny/install-opencode.sh
       - name: Triage
+        id: run
         timeout-minutes: 25
         env:
           OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
         run: bash .github/benny/run-opencode.sh triage
+      - name: Keep the trace
+        id: trace
+        if: always() && steps.run.outcome != 'skipped'
+        # A lost trace must never stop the report.
+        continue-on-error: true
+        env:
+          OUTCOME: ${{ steps.run.outcome }}
+        run: bash .github/benny/trace.sh pack triage "$OUTCOME"
       - name: Hand over the verdict
         id: verdict
         run: |
@@ -143,9 +158,12 @@ jobs:
         if: steps.verdict.outputs.verdict != ''
         env:
           VERDICT: ${{ steps.verdict.outputs.verdict }}
+          RUN_INFO_B64: ${{ needs.triage.outputs.run_info }}
         run: |
-          jq -r '"<!-- benny:triage -->", "**Triage: \(.verdict)**", "", .summary, "",
-            "<details><summary>What Benny checked</summary>", "", .evidence, "", "</details>"
+          printf '%s' "$RUN_INFO_B64" | base64 -d > "$RUNNER_TEMP/benny/run-info.json" || true
+          credit=$(.github/benny/trace.sh credit triage "$RUNNER_TEMP/benny/run-info.json")
+          jq -r --arg credit "$credit" '"<!-- benny:triage -->", "**Triage: \(.verdict)**", "", .summary, "",
+            "<details><summary>What Benny checked</summary>", "", .evidence, "", "</details>", "", "<sub>\($credit)</sub>"
             | gsub("@"; "@​")' "$RUNNER_TEMP/benny/verdict.json" | gh issue comment "$ISSUE" --body-file -
           gh issue edit "$ISSUE" --remove-label benny:triage --add-label "benny:$VERDICT"
       - name: Start the fix
@@ -166,8 +184,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh issue edit "$ISSUE" --remove-label benny:triage,benny:fixing --add-label benny:blocked
-          printf '<!-- benny:blocked -->\nBenny could not finish triaging this report, so it needs a person. See the [workflow run](%s).\n' "$RUN_URL" |
-            gh issue comment "$ISSUE" --body-file -
+          printf '<!-- benny:blocked -->\nBenny could not finish triaging this report, so it needs a person. See the [workflow run](%s) and the [private trace](%s).\n' \
+            "$RUN_URL" "$(.github/benny/trace.sh url triage)" | gh issue comment "$ISSUE" --body-file -
 
   fix:
     needs: record
@@ -187,6 +205,8 @@ jobs:
       outcome: ${{ steps.package.outputs.outcome }}
       patch: ${{ steps.package.outputs.patch }}
       withheld: ${{ steps.package.outputs.withheld }}
+      trace: ${{ steps.trace.outputs.trace }}
+      run_info: ${{ steps.trace.outputs.run_info }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -210,10 +230,27 @@ jobs:
       - name: Install OpenCode
         run: bash .github/benny/install-opencode.sh
       - name: Fix
+        id: run
         timeout-minutes: 75
         env:
           OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
         run: bash .github/benny/run-opencode.sh "$BENNY_STAGE"
+      # Before any proposed code runs, so the trace is what the agent left.
+      - name: Keep the trace
+        id: trace
+        if: always() && steps.run.outcome != 'skipped'
+        # A lost trace must never stop the report.
+        continue-on-error: true
+        env:
+          OUTCOME: ${{ steps.run.outcome }}
+        run: |
+          # Run the scripts from the original workflow commit.
+          trusted="$RUNNER_TEMP/benny-trusted"
+          mkdir -p "$trusted"
+          for script in trace.sh trace-key.pem scan-secrets.sh; do
+            git show "$GITHUB_SHA:.github/benny/$script" > "$trusted/$script"
+          done
+          bash "$trusted/trace.sh" pack "$BENNY_STAGE" "$OUTCOME"
       - name: Check the editorial patch
         if: needs.record.outputs.stage == 'editorial'
         run: |
@@ -305,6 +342,7 @@ jobs:
           BENNY_STAGE: ${{ needs.record.outputs.stage }}
           BASE: ${{ github.event.repository.default_branch }}
           PATCH_B64: ${{ needs.fix.outputs.patch }}
+          RUN_INFO_B64: ${{ needs.fix.outputs.run_info }}
           WITHHELD: ${{ needs.fix.outputs.withheld }}
         run: |
           dir="$RUNNER_TEMP/benny"
@@ -333,8 +371,10 @@ jobs:
           grep -qE '^(fix|test|docs|content)(\([a-z0-9-]+\))?: .{1,60}$' <<< "$subject" || subject="fix: address WhatsApp report #$ISSUE"
           title=$(jq -r '.pr_title | gsub("\\s+"; " ") | .[0:100]' "$dir/outcome.json")
           [[ -n "${title// }" ]] || title="$subject"
-          jq -r --arg issue "$ISSUE" --arg run "$RUN_URL" \
-            '(.pr_body | gsub("@"; "@​")), "", "Fixes #\($issue)", "", "Drafted by the [Benny workflow](\($run))."' \
+          printf '%s' "$RUN_INFO_B64" | base64 -d > "$dir/run-info.json" || true
+          credit=$(.github/benny/trace.sh credit "$BENNY_STAGE" "$dir/run-info.json")
+          jq -r --arg issue "$ISSUE" --arg run "$RUN_URL" --arg credit "$credit" \
+            '(.pr_body | gsub("@"; "@​")), "", "Fixes #\($issue)", "", "Drafted by the [Benny workflow](\($run)). \($credit)"' \
             "$dir/outcome.json" > "$dir/pr.md"
 
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
@@ -362,20 +402,54 @@ jobs:
 
           label='Draft fix'
           if [[ "$BENNY_STAGE" == editorial ]]; then label='Draft content change'; fi
-          jq -r --arg url "$url" --arg label "$label" '"<!-- benny:pr -->", "\($label): \($url)", "", .reason | gsub("@"; "@​")' \
+          jq -r --arg url "$url" --arg label "$label" --arg credit "$credit" \
+            '"<!-- benny:pr -->", "\($label): \($url)", "", .reason, "", "<sub>\($credit)</sub>" | gsub("@"; "@​")' \
             "$dir/outcome.json" | gh issue comment "$ISSUE" --body-file -
           gh issue edit "$ISSUE" --remove-label benny:fixing --add-label benny:pr
       - name: Report why the fix stopped
         if: steps.outcome.outputs.outcome == 'blocked'
+        env:
+          BENNY_STAGE: ${{ needs.record.outputs.stage }}
         run: |
-          jq -r '"<!-- benny:blocked -->", "Benny stopped without a fix.", "", .reason | gsub("@"; "@​")' \
+          jq -r --arg trace "$(.github/benny/trace.sh url "$BENNY_STAGE")" \
+            '"<!-- benny:blocked -->", "Benny stopped without a fix.", "", .reason, "", "[Private trace](\($trace))" | gsub("@"; "@​")' \
             "$RUNNER_TEMP/benny/outcome.json" | gh issue comment "$ISSUE" --body-file -
           gh issue edit "$ISSUE" --remove-label benny:fixing --add-label benny:blocked
       - name: Mark the report as blocked
         if: failure() || cancelled() || needs.fix.result != 'success'
+        env:
+          BENNY_STAGE: ${{ needs.record.outputs.stage }}
         run: |
           reason='The fix run failed or timed out.'
           if [[ -s "$RUNNER_TEMP/benny/blocked.txt" ]]; then reason=$(cat "$RUNNER_TEMP/benny/blocked.txt"); fi
+          # The repository is checked out only when the fix job finished.
+          if [[ -f .github/benny/trace.sh ]]; then
+            reason="$reason The [private trace]($(.github/benny/trace.sh url "$BENNY_STAGE")) shows what the agent did."
+          fi
           gh issue edit "$ISSUE" --remove-label benny:fixing --add-label benny:blocked
           printf '<!-- benny:blocked -->\nBenny stopped without a fix, so this needs a person. %s See the [workflow run](%s).\n' "$reason" "$RUN_URL" |
             gh issue comment "$ISSUE" --body-file -
+
+  # The only job that can read a trace or write to the traces repository. It runs no agent and no proposed code.
+  trace:
+    needs: [start, triage, record, fix]
+    if: always() && needs.start.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      ISSUE: ${{ github.event.issue.number }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/benny
+      - name: Save the traces privately
+        env:
+          TRIAGE_TRACE: ${{ needs.triage.outputs.trace }}
+          FIX_TRACE: ${{ needs.fix.outputs.trace }}
+          DEPLOY_KEY: ${{ secrets.BENNY_TRACES_DEPLOY_KEY }}
+          DECRYPT_KEY: ${{ secrets.BENNY_TRACES_DECRYPT_KEY }}
+        run: bash .github/benny/trace.sh save
