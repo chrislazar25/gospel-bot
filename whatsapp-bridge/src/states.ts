@@ -1,4 +1,4 @@
-export const STATES = ['new', 'triage', 'other', 'bug', 'no-repro', 'fixing', 'pr', 'blocked', 'merged', 'closed'] as const;
+export const STATES = ['new', 'triage', 'other', 'bug', 'change', 'no-repro', 'fixing', 'pr', 'blocked', 'merged', 'closed'] as const;
 export type State = (typeof STATES)[number];
 
 export const REPORT_LABEL = 'benny:report';
@@ -10,6 +10,7 @@ export const TABLE: Record<State, { label: string | null; emoji: string; reply: 
   triage: { label: 'benny:triage', emoji: '🔎', reply: null, rank: 1, terminal: false },
   other: { label: 'benny:other', emoji: '💬', reply: 'Looked into this. Chris will follow up with you.', rank: 2, terminal: false },
   bug: { label: 'benny:bug', emoji: '🐞', reply: null, rank: 2, terminal: false },
+  change: { label: 'benny:change', emoji: '✍️', reply: null, rank: 2, terminal: false },
   'no-repro': { label: 'benny:no-repro', emoji: '🤔', reply: "Couldn't make this happen. Can you tell me more about what you saw?", rank: 2, terminal: false },
   fixing: { label: 'benny:fixing', emoji: '🛠️', reply: null, rank: 3, terminal: false },
   pr: { label: 'benny:pr', emoji: '📬', reply: 'A fix is ready. Chris will review it.', rank: 4, terminal: false },

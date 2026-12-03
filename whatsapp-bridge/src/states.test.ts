@@ -17,6 +17,7 @@ test('the label furthest along the lifecycle wins', () => {
   assert.equal(stateOf(open('benny:new', 'benny:triage')), 'triage');
   assert.equal(stateOf(open('benny:triage', 'benny:bug')), 'bug');
   assert.equal(stateOf(open('benny:bug', 'benny:fixing')), 'fixing');
+  assert.equal(stateOf(open('benny:change', 'benny:fixing')), 'fixing');
   assert.equal(stateOf(open('benny:fixing', 'benny:blocked')), 'blocked');
   assert.equal(stateOf(open('benny:pr', 'benny:fixing', 'benny:bug')), 'pr');
   assert.equal(stateOf(open('benny:no-repro', 'benny:triage')), 'no-repro');

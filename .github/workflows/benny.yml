@@ -1,6 +1,6 @@
 name: Benny
 
-# Triages WhatsApp reports that the bridge files as issues, and drafts a fix for a bug.
+# Triages WhatsApp reports that the bridge files as issues, and drafts a fix for a bug or a requested message change.
 # The bridge mirrors the benny:* labels back to WhatsApp, so every path ends on a label.
 # Label changes made here with GITHUB_TOKEN start no workflow, so both stages live in this file.
 #
@@ -42,11 +42,11 @@ jobs:
     steps:
       - name: Mark the report as in triage
         run: |
-          for label in benny:triage benny:bug benny:other benny:no-repro benny:fixing benny:pr benny:blocked benny:triage-again benny:draft-content; do
+          for label in benny:triage benny:bug benny:change benny:other benny:no-repro benny:fixing benny:pr benny:blocked benny:triage-again benny:draft-content; do
             gh label create "$label" --color 5319E7 --description 'Benny WhatsApp report state' 2>/dev/null || true
           done
           gh issue edit "$ISSUE" \
-            --remove-label benny:triage-again,benny:draft-content,benny:bug,benny:other,benny:no-repro,benny:fixing,benny:blocked \
+            --remove-label benny:triage-again,benny:draft-content,benny:bug,benny:change,benny:other,benny:no-repro,benny:fixing,benny:blocked \
             --add-label benny:triage
       - name: Mark the report as blocked
         if: failure() || cancelled()
@@ -138,7 +138,7 @@ jobs:
           dir="$RUNNER_TEMP/benny"
           mkdir -p "$dir"
           printf '%s' "$VERDICT_B64" | base64 -d > "$dir/verdict.json"
-          jq -e '(.verdict | IN("bug", "other", "no-repro")) and (.summary | type == "string" and length > 0)
+          jq -e '(.verdict | IN("bug", "change", "other", "no-repro")) and (.summary | type == "string" and length > 0)
             and (.delivery | type == "boolean")
             and (.duplicate_of | type == "number" and . >= 0 and . == floor) and (.evidence | type == "string")' \
             "$dir/verdict.json" > /dev/null
@@ -170,9 +170,12 @@ jobs:
         id: start
         if: >-
           steps.verdict.outputs.duplicate_of == '0' &&
-          (steps.verdict.outputs.verdict == 'bug' || github.event.label.name == 'benny:draft-content')
+          (steps.verdict.outputs.verdict == 'bug' || steps.verdict.outputs.verdict == 'change' ||
+          github.event.label.name == 'benny:draft-content')
         env:
-          REQUESTED_STAGE: ${{ github.event.label.name == 'benny:draft-content' && 'editorial' || 'fix' }}
+          REQUESTED_STAGE: >-
+            ${{ (steps.verdict.outputs.verdict == 'change' || github.event.label.name == 'benny:draft-content')
+            && 'editorial' || 'fix' }}
         run: |
           existing=$(.github/benny/existing-fix.sh "$ISSUE")
           [[ -z "$existing" ]] || exit 0

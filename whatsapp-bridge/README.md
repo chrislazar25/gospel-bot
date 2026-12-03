@@ -18,7 +18,7 @@ Each status reply gets a message id derived from the issue, the state and the nu
 
 States, labels, emojis and replies live in one table in `src/states.ts`. Every bot reply starts with "🤖 ".
 
-To request a content draft, Chris adds `benny:draft-content` to a Benny issue that names a future IST date and supplies the replacement wording. The Benny workflow removes the request label and, if it verifies the quotation and date, opens a draft PR for the single dated message file. The first Benny run creates the label. The draft goes through normal content review and release.
+When triage finds that a report asks for a different message on a named future IST date, it labels the issue `benny:change` and drafts the change straight away. Chris can also add `benny:draft-content` to any Benny issue that names a future IST date and the replacement wording. The Benny workflow removes the request label. If it verifies the quotation and date, it opens a draft PR for the single dated message file. The first Benny run creates both labels. The draft goes through normal content review and release.
 
 For a delivery bug, Benny must provide a scenario that demonstrates the reported fault on the original build and passes on the proposed build. The workflow runs the scenario against fresh local labs with the fake provider before publishing a draft. Cases requiring evidence from production remain blocked until a person can provide a reproducible case.
 

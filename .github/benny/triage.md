@@ -66,8 +66,9 @@ Set `duplicate_of` to the earlier report's number, or 0 when there is none. Stil
 Choose exactly one verdict.
 
 - `bug`. You found concrete evidence in the repository that something is wrong, and a change to the repository could fix it. Examples are a missing or wrong message file, a citation that does not match the day's reading or its quotation, or a code defect you can point to.
+- `change`. The reporter asks for a different verse or message on a named future IST date, such as "For 5th Dec can you use MT(10:6-8)". Choose it even when the current message is correct. Chris wants every such request drafted for his review, and the workflow drafts it next. A request with no date, or for a date that has already sent, is `other`.
 - `no-repro`. The report describes a problem, but the repository shows nothing wrong, and more detail from the reporter would let you check it. The bridge then asks the reporter what they saw. Use this only when a specific missing detail would change your answer.
-- `other`. Everything else. This covers a question, thanks, feedback, a preference such as a different verse when the current one is correct, a request for new behavior, and any problem only production state can confirm. The bridge tells the reporter that Chris will follow up.
+- `other`. Everything else. This covers a question, thanks, feedback, a request for new behavior, and any problem only production state can confirm. The bridge tells the reporter that Chris will follow up.
 
 When the line between `bug` and `other` is unclear, choose `other` and say what is unclear.
 
