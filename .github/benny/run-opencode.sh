@@ -7,9 +7,9 @@ dir="$RUNNER_TEMP/benny"
 case "$stage" in
   triage)
     result="$dir/triage-result.json"
-    fields='{"verdict":"bug|other|no-repro","summary":"...","duplicate_of":0,"delivery":false,"evidence":"..."}'
+    fields='{"verdict":"bug|change|other|no-repro","summary":"...","duplicate_of":0,"delivery":false,"evidence":"..."}'
     schema='keys == ["delivery","duplicate_of","evidence","summary","verdict"]
-      and (.verdict | IN("bug","other","no-repro"))
+      and (.verdict | IN("bug","change","other","no-repro"))
       and (.delivery | type == "boolean")
       and (.summary | type == "string" and length > 0)
       and (.evidence | type == "string")
